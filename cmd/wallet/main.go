@@ -15,6 +15,7 @@ import (
 	"github.com/wwwdmtr/payments/internal/platform/httpx"
 	"github.com/wwwdmtr/payments/internal/platform/logging"
 	"github.com/wwwdmtr/payments/internal/platform/postgres"
+	"github.com/wwwdmtr/payments/internal/wallet"
 )
 
 // version is stamped at build time: go build -ldflags "-X main.version=v1.2.3".
@@ -23,7 +24,7 @@ var version = "dev"
 func main() {
 	cfg, err := loadConfig(config.New(os.LookupEnv))
 	if err != nil {
-		// There's no logger yet: its settings are part of configuration
+		// There's no logger yet: its settings are part of the configuration.
 		fmt.Fprintln(os.Stderr, "wallet:", err)
 		os.Exit(2)
 	}
@@ -33,8 +34,7 @@ func main() {
 		Level:   cfg.LogLevel,
 		Format:  cfg.LogFormat,
 	})
-
-	//Code that logs through the slog package functions gets our logger too.
+	// Code that logs through the slog package functions gets our logger too.
 	slog.SetDefault(logger)
 	logger.Info("starting", "env", cfg.Env, "log_level", cfg.LogLevel.String())
 
@@ -59,12 +59,15 @@ func main() {
 		}
 		httpx.WriteJSON(w, r, http.StatusOK, map[string]string{"status": "ready"})
 	})
+
+	// The wallet API, and a JSON 404 for everything else.
+	svc := wallet.NewService(wallet.NewStore(pool))
+	wallet.NewHandler(svc).Register(mux)
 	mux.HandleFunc("/", httpx.NotFound)
 
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
-		Handler: httpx.Chain(
-			mux,
+		Handler: httpx.Chain(mux,
 			httpx.RequestID,
 			httpx.AccessLog(logger),
 			httpx.Recover(logger),
