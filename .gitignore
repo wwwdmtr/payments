@@ -1,3 +1,4 @@
 bin/
 # Private keys and other secrets: never int git/
 secrets/
+.DS_Store
